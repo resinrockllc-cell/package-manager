@@ -86,6 +86,15 @@ a{color:var(--cyan);text-decoration:none}
 .add .b{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--line);flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#052A31}
 .add.on .b{background:var(--cyan);border-color:var(--cyan)}
 .add .pr{margin-left:auto;font-weight:700;color:var(--cyan);white-space:nowrap;font-size:11px}
+.addcell{display:flex;flex-direction:column;gap:5px}
+.addfreq{width:100%;font-family:inherit;font-size:11.5px;color:var(--muted);cursor:pointer;
+  background:#0A3A43;border:1px solid #0E4B54;border-radius:8px;padding:6px 8px;appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted2) 50%),linear-gradient(135deg,var(--muted2) 50%,transparent 50%);
+  background-position:calc(100% - 14px) calc(50% + 1px),calc(100% - 9px) calc(50% + 1px);
+  background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:26px}
+.addcell .add.on + .addfreq{color:#fff;border-color:var(--cyan);background-color:rgba(34,171,228,.1)}
+.addfreq:focus{outline:none;border-color:var(--cyan)}
+.addfreq option{background:#0A3A43;color:#fff}
 .aside{position:sticky;top:78px;align-self:start}
 .card{background:linear-gradient(180deg,var(--panelH),var(--panel2));border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
 .card .cap{background:linear-gradient(90deg,var(--cyan),var(--cyanD));color:#052A31;font-weight:800;letter-spacing:1px;
@@ -314,7 +323,16 @@ const SERVICES = [
   addons:[{l:'Extra page',p:150,t:'onetime'},{l:'E-commerce setup',p:750,t:'onetime'},{l:'Copywriting (per page)',p:120,t:'onetime'},{l:'Website care plan',p:99,t:'monthly'}]},
  {id:'seo', name:'Website SEO', blurb:'Rank higher on Google — technical, content & local SEO.', billing:'monthly',
   tiers:[{n:'Launch',s:0,m:500,note:'Local & foundational'},{n:'Grow',s:0,m:850,note:'Growth SEO'},{n:'Scale',s:0,m:1400,note:'Aggressive'}],
-  addons:[{l:'Extra 25 keywords',p:150,t:'monthly'},{l:'Blog article',p:75,t:'onetime'},{l:'One-time technical audit',p:500,t:'onetime'}]},
+  addons:[{l:'Extra 25 keywords',p:150,t:'monthly'},
+    {l:'Blog article',p:75,t:'monthly',opts:[
+      {l:'Daily (Mon–Fri)',q:20},
+      {l:'3 per week',q:12},
+      {l:'Every other day',q:10},
+      {l:'2 per week',q:8},
+      {l:'Weekly',q:4},
+      {l:'Bi-weekly',q:2},
+      {l:'Monthly',q:1,def:1}]},
+    {l:'One-time technical audit',p:500,t:'onetime'}]},
  {id:'app', name:'Mobile App Development', blurb:'Custom iOS & Android apps, from MVP to full build.', billing:'onetime',
   tiers:[{n:'Launch',s:8000,m:0,note:'MVP, 1 platform'},{n:'Grow',s:18000,m:0,note:'iOS + Android'},{n:'Scale',s:35000,m:0,note:'Full custom'}],
   addons:[{l:'Payment integration',p:1200,t:'onetime'},{l:'UX/UI design sprint',p:1500,t:'onetime'},{l:'Maintenance retainer',p:500,t:'monthly'}]},
@@ -432,9 +450,14 @@ function buildCard(sv){
         <div class="t">Optional add-ons</div>
         <div class="adds">
           ${sv.addons.map((a,i)=>`
-            <div class="add" onclick="toggleAddon('${sv.id}',${i},event)">
-              <div class="b">✓</div><span>${a.l}</span>
-              <span class="pr">${money(a.p)}${a.t==='monthly'?'/mo':''}</span>
+            <div class="addcell">
+              <div class="add" onclick="toggleAddon('${sv.id}',${i},event)">
+                <div class="b">✓</div><span>${a.l}</span>
+                <span class="pr" id="addpr-${sv.id}-${i}">${money(a.p*addonQty(a,defOpt(a)))}${a.t==='monthly'?'/mo':''}</span>
+              </div>
+              ${a.opts?`<select class="addfreq" onclick="event.stopPropagation()" onchange="setAddonOpt('${sv.id}',${i},+this.value)">
+                ${a.opts.map((o,j)=>`<option value="${j}"${j===defOpt(a)?' selected':''}>${o.l} — ${o.q} article${o.q>1?'s':''} · ${money(a.p*o.q)}/mo</option>`).join('')}
+              </select>`:''}
             </div>`).join('')}
         </div>
       </div>
@@ -461,7 +484,7 @@ function toggle(id){
   if(state[id]){ delete state[id]; $('svc-'+id).classList.remove('on');
     if(window.notifySlack) window.notifySlack('service_toggle',{id, name: sv?sv.name:'', action:'removed'});
   }
-  else{ state[id]={tier:1,addons:new Set()}; $('svc-'+id).classList.add('on'); markTier(id);
+  else{ state[id]={tier:1,addons:new Set(),opts:{}}; $('svc-'+id).classList.add('on'); markTier(id);
     if(window.notifySlack) window.notifySlack('service_toggle',{id, name: sv?sv.name:'', action:'added'});
   }
   recompute();
@@ -470,9 +493,23 @@ function pickTier(id,i,e){ e.stopPropagation(); if(!state[id]){toggle(id);} stat
   try{ const sv=SERVICES.find(s=>s.id===id); const t=sv.tiers[i]; if(window.notifySlack) window.notifySlack('pick_tier',{id, name: sv.name, tier: t.n, price: t.s>0?t.s:t.m, billing: t.s>0?'one-time':'monthly'}); }catch(e){}
 }
 function markTier(id){ const card=$('svc-'+id); card.querySelectorAll('.tier').forEach(t=>t.classList.toggle('sel', +t.dataset.i===state[id].tier)); }
+function defOpt(a){ if(!a.opts) return 0; const j=a.opts.findIndex(o=>o.def); return j<0?0:j; }
+function addonQty(a,j){ return a.opts?a.opts[j].q:1; }
+// Selected frequency for addon i, falling back to its default until the user picks one.
+function optIdx(id,i){ const a=SERVICES.find(s=>s.id===id).addons[i]; const j=state[id]&&state[id].opts?state[id].opts[i]:undefined; return j===undefined?defOpt(a):j; }
+function addonPrice(id,i){ const a=SERVICES.find(s=>s.id===id).addons[i]; return a.p*addonQty(a,optIdx(id,i)); }
+function paintAddonPrice(id,i){ const a=SERVICES.find(s=>s.id===id).addons[i]; const el=$('addpr-'+id+'-'+i);
+  if(el) el.textContent=money(addonPrice(id,i))+(a.t==='monthly'?'/mo':''); }
+
 function toggleAddon(id,i,e){ e.stopPropagation(); if(!state[id]){toggle(id);} const s=state[id].addons; const added = !s.has(i); added? s.add(i): s.delete(i);
   const card=$('svc-'+id); card.querySelectorAll('.add')[i].classList.toggle('on', s.has(i)); recompute();
-  try{ const sv=SERVICES.find(s=>s.id===id); const a=sv.addons[i]; if(window.notifySlack) window.notifySlack('toggle_addon',{id, name: sv.name, addon: a.l, price: a.p, action: added?'added':'removed'}); }catch(e){}
+  try{ const sv=SERVICES.find(s=>s.id===id); const a=sv.addons[i]; if(window.notifySlack) window.notifySlack('toggle_addon',{id, name: sv.name, addon: a.l, price: addonPrice(id,i), freq: a.opts?a.opts[optIdx(id,i)].l:'', action: added?'added':'removed'}); }catch(e){}
+}
+// Picking a frequency implies wanting the addon, so check it if it isn't already.
+function setAddonOpt(id,i,j){ if(!state[id]){toggle(id);} state[id].opts[i]=j;
+  const card=$('svc-'+id); if(!state[id].addons.has(i)){ state[id].addons.add(i); card.querySelectorAll('.add')[i].classList.add('on'); }
+  paintAddonPrice(id,i); recompute();
+  try{ const sv=SERVICES.find(s=>s.id===id); const a=sv.addons[i]; if(window.notifySlack) window.notifySlack('addon_frequency',{id, name: sv.name, addon: a.l, freq: a.opts[j].l, qty: a.opts[j].q, price: addonPrice(id,i)}); }catch(e){}
 }
 
 function calc(){
@@ -484,8 +521,9 @@ function calc(){
     let label=sv.name+' — '+t.n; let amt = t.s>0?money(t.s):money(t.m)+'/mo';
     if(t.s>0&&t.m>0) amt=money(t.s)+' + '+money(t.m)+'/mo';
     rows.push({label,amt});
-    st.addons.forEach(i=>{ const a=sv.addons[i]; if(a.t==='monthly')mo+=a.p; else one+=a.p;
-      rows.push({label:'&nbsp;&nbsp;+ '+a.l, amt: money(a.p)+(a.t==='monthly'?'/mo':''), sub:true}); });
+    st.addons.forEach(i=>{ const a=sv.addons[i]; const p=addonPrice(sv.id,i); if(a.t==='monthly')mo+=p; else one+=p;
+      const lbl = a.opts ? a.l+' × '+addonQty(a,optIdx(sv.id,i))+'/mo — '+a.opts[optIdx(sv.id,i)].l : a.l;
+      rows.push({label:'&nbsp;&nbsp;+ '+lbl, amt: money(p)+(a.t==='monthly'?'/mo':''), sub:true}); });
   });
   let pct=0; for(const b of OFFER.bundleTiers){ if(count>=b.min){pct=b.pct;break;} }
   const bundleAmt = one*pct/100;
@@ -547,7 +585,7 @@ function openDetails(id,e){ if(e)e.stopPropagation();
   const prices=sv.tiers.map(t=>{ let p=t.s>0?money(t.s):money(t.m)+'/mo'; if(t.s>0&&t.m>0)p=money(t.s)+' + '+money(t.m)+'/mo';
      return '<div class="mtp"><div class="mtn">'+t.n+'</div><div class="mtpr">'+p+'</div></div>'; }).join('');
   const rows=dt.map(r=>'<tr><td class="mf">'+r[0]+'</td><td>'+cellHTML(r[1])+'</td><td>'+cellHTML(r[2])+'</td><td>'+cellHTML(r[3])+'</td></tr>').join('');
-  const adds=sv.addons.map(a=>'<span class="madd">'+a.l+' — <b>'+money(a.p)+(a.t==='monthly'?'/mo':'')+'</b></span>').join('');
+  const adds=sv.addons.map(a=>'<span class="madd">'+a.l+' — <b>'+money(a.p)+(a.t==='monthly'?'/mo':'')+'</b>'+(a.opts?' each, by frequency':'')+'</span>').join('');
   const sel=sv.tiers.map((t,i)=>'<button class="mselbtn" onclick="selFromModal(\''+id+'\','+i+')">Select '+t.n+'</button>').join('');
   $('modalBody').innerHTML=
     '<div class="mhd"><h3>'+sv.name+'</h3><p>'+sv.blurb+'</p></div>'
