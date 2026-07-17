@@ -404,3 +404,17 @@ The quote email and sidebar now read `Blog article × 20/mo — Daily (Mon–Fri
 All seven options verified at qty × $75, default still $75, other add-ons unaffected.
 
 ---
+
+
+**User**
+
+When the user initially selects blog article, it should default to monthly. Make sure this is monthly only
+
+---
+
+
+**Claude**
+
+Both of those may already hold — let me verify rather than assume, and check the reset path specifically.
+
+---
